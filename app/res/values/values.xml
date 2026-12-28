@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">फ़ोटो खाता</string>
+    <color name="red">#A3162A</color>
+    <style name="AppTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:colorPrimary">@color/red</item>
+        <item name="android:colorAccent">@color/red</item>
+        <item name="android:statusBarColor">@color/red</item>
+        <item name="android:windowBackground">@color/red</item>
+    </style>
+</resources>

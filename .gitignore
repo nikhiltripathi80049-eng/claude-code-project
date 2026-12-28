@@ -1,0 +1,12 @@
+# निजी चाबी: कभी commit न करें
+key/
+*.jks
+*.keystore
+.env*
+# बनी हुई फ़ाइलें
+build/
+docs/
+*.apk
+*.idsig
+*.zip
+node_modules/

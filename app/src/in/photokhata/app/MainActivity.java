@@ -1,0 +1,145 @@
+package in.photokhata.app;
+
+import android.app.Activity;
+import android.content.ActivityNotFoundException;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.net.Uri;
+import android.os.Bundle;
+import android.webkit.JavascriptInterface;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import org.json.JSONObject;
+
+/** ऐप का Android खोल: स्क्रीनें assets/ में हैं; यहाँ सेव, UPI, कॉल, शेयर और बैकअप है। */
+public class MainActivity extends Activity {
+    private static final int REQ_UPI = 1, REQ_EXPORT = 2, REQ_IMPORT = 3;
+    private WebView web;
+    private SharedPreferences prefs;
+
+    @Override
+    protected void onCreate(Bundle saved) {
+        super.onCreate(saved);
+        prefs = getSharedPreferences("khata", Context.MODE_PRIVATE);
+        web = new WebView(this);
+        web.getSettings().setJavaScriptEnabled(true);
+        web.getSettings().setTextZoom(100);
+        web.addJavascriptInterface(new Bridge(), "Android");
+        web.setWebViewClient(new WebViewClient() {
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView v, String url) {
+                return true; // ऐप के पन्ने के अलावा कुछ नहीं खुलेगा
+            }
+        });
+        setContentView(web);
+        web.loadUrl("file:///android_asset/index.html");
+    }
+
+    @Override
+    public void onBackPressed() {
+        web.evaluateJavascript("window.appBack && window.appBack()", new android.webkit.ValueCallback<String>() {
+            @Override
+            public void onReceiveValue(String handled) {
+                if (!"true".equals(handled)) moveTaskToBack(true);
+            }
+        });
+    }
+
+    private void js(String call) {
+        web.evaluateJavascript(call, null);
+    }
+
+    private boolean open(Intent i, int req) {
+        try {
+            if (req > 0) startActivityForResult(i, req); else startActivity(i);
+            return true;
+        } catch (ActivityNotFoundException e) {
+            return false;
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int req, int result, Intent data) {
+        super.onActivityResult(req, result, data);
+        if (req == REQ_UPI) {
+            String r = data == null ? null : data.getStringExtra("response");
+            // पहले सेव, फिर सूचना: ऐप बीच में बंद हुआ हो तो भी जवाब नहीं खोएगा
+            prefs.edit().putString("upi", r == null ? "" : r).commit();
+            js("window.onUpiReturn && window.onUpiReturn()");
+            return;
+        }
+        if (result != RESULT_OK || data == null || data.getData() == null) return;
+        Uri uri = data.getData();
+        try {
+            if (req == REQ_EXPORT) {
+                OutputStream o = getContentResolver().openOutputStream(uri, "wt");
+                try { o.write(prefs.getString("data", "{}").getBytes("UTF-8")); } finally { o.close(); }
+                js("window.onExported && window.onExported(true)");
+            } else if (req == REQ_IMPORT) {
+                InputStream in = getContentResolver().openInputStream(uri);
+                ByteArrayOutputStream b = new ByteArrayOutputStream();
+                try {
+                    byte[] buf = new byte[8192];
+                    int n;
+                    while ((n = in.read(buf)) > 0) {
+                        b.write(buf, 0, n);
+                        if (b.size() > 20000000) throw new java.io.IOException("too big");
+                    }
+                } finally { in.close(); }
+                js("window.onImported && window.onImported(" + JSONObject.quote(b.toString("UTF-8")) + ")");
+            }
+        } catch (Exception e) {
+            js("window.onExported && window.onExported(false)");
+        }
+    }
+
+    private class Bridge {
+        @JavascriptInterface
+        public String load() { return prefs.getString("data", ""); }
+
+        @JavascriptInterface
+        public boolean save(String json) { return prefs.edit().putString("data", json).commit(); }
+
+        /** UPI ऐप का जवाब; null = अभी कोई जवाब नहीं आया। */
+        @JavascriptInterface
+        public String upiResult() { return prefs.getString("upi", null); }
+
+        @JavascriptInterface
+        public void clearUpi() { prefs.edit().remove("upi").commit(); }
+
+        @JavascriptInterface
+        public boolean pay(String url) {
+            if (!url.startsWith("upi://pay?")) return false;
+            clearUpi();
+            return open(new Intent(Intent.ACTION_VIEW, Uri.parse(url)), REQ_UPI);
+        }
+
+        @JavascriptInterface
+        public boolean dial(String phone) {
+            return open(new Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", phone, null)), 0);
+        }
+
+        @JavascriptInterface
+        public boolean whatsapp(String phone, String text) {
+            return open(new Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/" + Uri.encode(phone)
+                    + "?text=" + Uri.encode(text))), 0);
+        }
+
+        @JavascriptInterface
+        public boolean export(String name) {
+            Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                    .setType("application/json").putExtra(Intent.EXTRA_TITLE, name);
+            return open(i, REQ_EXPORT);
+        }
+
+        @JavascriptInterface
+        public boolean importFile() {
+            return open(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                    .setType("*/*"), REQ_IMPORT);
+        }
+    }
+}
