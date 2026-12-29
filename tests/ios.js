@@ -5,6 +5,7 @@ const T = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', 
 (async () => {
   const srv = http.createServer((q, r) => { // GitHub Pages जैसा उप-पता
     let f = q.url.split('?')[0].replace('/khata/', '/'); if (f === '/') f = '/index.html';
+    if (f === '/cloud.js') return r.end(''); // बिना ऑनलाइन वाला रूप
     fs.readFile(dir + f, (e, b) => { r.writeHead(e ? 404 : 200, { 'content-type': T[path.extname(f)] || 'text/plain' }); r.end(b); });
   }).listen(0, '127.0.0.1'); await new Promise(r => srv.once('listening', r));
   const url = `http://127.0.0.1:${srv.address().port}/khata/`, b = await chromium.launch(), { defaultBrowserType, ...ip } = devices['iPhone 13'];

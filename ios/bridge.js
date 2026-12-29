@@ -14,8 +14,8 @@
     copy: t => navigator.clipboard.writeText(t).then(() => toast('UPI ID कॉपी हो गई'), () => toast('कॉपी नहीं हुई')),
     dial: n => go('tel:' + n),
     whatsapp: (n, t) => go('whatsapp://send?phone=' + n + '&text=' + encodeURIComponent(t)),
-    export(name) {
-      const f = new File([this.load() || '{"people":[],"jobs":[]}'], name, { type: 'application/json' });
+    export(name, text) {
+      const f = new File([text], name, { type: 'application/json' });
       if (navigator.canShare && navigator.canShare({ files: [f] }))
         navigator.share({ files: [f] }).then(() => onExported(true), e => { if (e.name !== 'AbortError') onExported(false); });
       else {

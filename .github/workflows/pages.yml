@@ -1,0 +1,25 @@
+name: iPhone रूप को वेब पते पर डालें
+on:
+  push: { branches: [main] }
+  workflow_dispatch:
+permissions: { contents: read, pages: write, id-token: write }
+concurrency: { group: pages, cancel-in-progress: true }
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: { name: github-pages, url: "${{ steps.d.outputs.page_url }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - id: c # Firebase की जानकारी डालने से पहले कुछ प्रकाशित न हो
+        run: grep -q apiKey cloud/config.json && echo "on=true" >> "$GITHUB_OUTPUT" || echo "config.json ख़ाली है"
+      - uses: actions/setup-node@v4
+        if: steps.c.outputs.on
+        with: { node-version: 22 }
+      - run: bash build-ios.sh
+        if: steps.c.outputs.on
+      - uses: actions/upload-pages-artifact@v3
+        if: steps.c.outputs.on
+        with: { path: docs }
+      - id: d
+        uses: actions/deploy-pages@v4
+        if: steps.c.outputs.on

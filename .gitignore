@@ -6,7 +6,10 @@ key/
 # बनी हुई फ़ाइलें
 build/
 docs/
+app/assets/cloud.js
 *.apk
 *.idsig
 *.zip
 node_modules/
+*.log
+.firebase/

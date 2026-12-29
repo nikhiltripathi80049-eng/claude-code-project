@@ -1,0 +1,35 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function me() { return request.auth.uid; }
+    // फ़ोटोग्राफ़र के कोड वाले खाते मालिक नहीं बन सकते
+    function isOwner(o) {
+      return request.auth != null && me() == o && !request.auth.token.email.matches('.*@khata[.]example[.]com');
+    }
+    function member() { return get(/databases/$(database)/documents/members/$(request.auth.uid)).data; }
+    function isPerson(o, p) { return request.auth != null && member().owner == o && member().person == p; }
+
+    // मालिक का पूरा खाता उसी के नीचे; फ़ोटोग्राफ़र सिर्फ़ अपना हिस्सा पढ़ सकता है, लिख कुछ नहीं सकता
+    match /owners/{o}/people/{p} {
+      allow read: if isOwner(o);
+      allow get: if isPerson(o, p);
+      allow write: if isOwner(o);
+    }
+    match /owners/{o}/jobs/{j} {
+      allow read: if isOwner(o);
+      allow read: if isPerson(o, resource.data.person);
+      allow create, update: if isOwner(o) && request.resource.data.amount is int
+        && request.resource.data.amount > 0 && request.resource.data.pays is list;
+      allow delete: if isOwner(o);
+    }
+    // कौन-सा लॉगिन किस फ़ोटोग्राफ़र का है
+    match /members/{u} {
+      allow get: if request.auth != null && (me() == u || resource.data.owner == me());
+      allow create: if isOwner(request.resource.data.owner)
+        && request.resource.data.keys().hasOnly(['owner', 'person']) && request.resource.data.person is string;
+      allow update: if isOwner(resource.data.owner) && request.resource.data.owner == me()
+        && request.resource.data.keys().hasOnly(['owner', 'person']) && request.resource.data.person is string;
+      allow delete: if isOwner(resource.data.owner);
+    }
+  }
+}

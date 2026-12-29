@@ -8,8 +8,10 @@ import android.content.SharedPreferences;
 import android.net.Uri;
 import android.os.Bundle;
 import android.webkit.JavascriptInterface;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -18,6 +20,8 @@ import org.json.JSONObject;
 /** ऐप का Android खोल: स्क्रीनें assets/ में हैं; यहाँ सेव, UPI, कॉल, शेयर और बैकअप है। */
 public class MainActivity extends Activity {
     private static final int REQ_UPI = 1, REQ_EXPORT = 2, REQ_IMPORT = 3;
+    /** Google का इसी काम के लिए सुरक्षित रखा पता: फ़ाइलें APK से आती हैं, इंटरनेट से नहीं। */
+    private static final String HOST = "https://appassets.androidplatform.net/";
     private WebView web;
     private SharedPreferences prefs;
 
@@ -27,6 +31,8 @@ public class MainActivity extends Activity {
         prefs = getSharedPreferences("khata", Context.MODE_PRIVATE);
         web = new WebView(this);
         web.getSettings().setJavaScriptEnabled(true);
+        web.getSettings().setDomStorageEnabled(true);
+        web.getSettings().setAllowFileAccess(false);
         web.getSettings().setTextZoom(100);
         web.addJavascriptInterface(new Bridge(), "Android");
         web.setWebViewClient(new WebViewClient() {
@@ -34,9 +40,22 @@ public class MainActivity extends Activity {
             public boolean shouldOverrideUrlLoading(WebView v, String url) {
                 return true; // ऐप के पन्ने के अलावा कुछ नहीं खुलेगा
             }
+
+            @Override
+            public WebResourceResponse shouldInterceptRequest(WebView v, String url) {
+                if (!url.startsWith(HOST)) return null;
+                String f = Uri.parse(url).getPath().substring(1);
+                String type = f.endsWith(".html") ? "text/html" : f.endsWith(".js") ? "text/javascript"
+                        : f.endsWith(".css") ? "text/css" : f.endsWith(".woff2") ? "font/woff2" : "text/plain";
+                try {
+                    return new WebResourceResponse(type, "UTF-8", getAssets().open(f));
+                } catch (java.io.IOException e) {
+                    return new WebResourceResponse("text/plain", "UTF-8", 404, "Not Found", null, new ByteArrayInputStream(new byte[0]));
+                }
+            }
         });
         setContentView(web);
-        web.loadUrl("file:///android_asset/index.html");
+        web.loadUrl(HOST + "index.html");
     }
 
     @Override
@@ -77,7 +96,7 @@ public class MainActivity extends Activity {
         try {
             if (req == REQ_EXPORT) {
                 OutputStream o = getContentResolver().openOutputStream(uri, "wt");
-                try { o.write(prefs.getString("data", "{}").getBytes("UTF-8")); } finally { o.close(); }
+                try { o.write(prefs.getString("export", "{}").getBytes("UTF-8")); } finally { o.close(); }
                 js("window.onExported && window.onExported(true)");
             } else if (req == REQ_IMPORT) {
                 InputStream in = getContentResolver().openInputStream(uri);
@@ -130,7 +149,8 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
-        public boolean export(String name) {
+        public boolean export(String name, String text) {
+            prefs.edit().putString("export", text).commit();
             Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
                     .setType("application/json").putExtra(Intent.EXTRA_TITLE, name);
             return open(i, REQ_EXPORT);

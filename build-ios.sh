@@ -2,8 +2,9 @@
 # iPhone वाला रूप docs/ में बनाता है (GitHub Pages सीधे इसी फ़ोल्डर से चल सकता है)
 set -euo pipefail
 cd "$(dirname "$0")"
+[ -n "${CLOUD_READY:-}" ] || bash cloud/build.sh
 rm -rf docs; mkdir docs
-cp -r app/assets/{app.js,style.css,fonts} docs/; cp ios/* docs/; touch docs/.nojekyll
+cp -r app/assets/{app.js,cloud.js,style.css,fonts} docs/; cp ios/* docs/; touch docs/.nojekyll
 python3 - <<'P'
 import hashlib, json, pathlib
 d = pathlib.Path('docs')

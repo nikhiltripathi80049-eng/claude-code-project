@@ -12,6 +12,7 @@ const out = process.argv[2];
   // file:// पर Chromium का localStorage कभी-कभी reload में खो जाता है, इसलिए वही फ़ाइलें http पते से; असली ऐप SharedPreferences में सेव करता है
   const url = 'http://khata.test/index.html', dir = path.resolve(__dirname, '../app/assets');
   await p.route('http://khata.test/**', r => r.fulfill({ path: dir + new URL(r.request().url()).pathname }));
+  await p.route('**/cloud.js', r => r.fulfill({ contentType: 'text/javascript', body: '' })); // बिना ऑनलाइन वाला रूप
   await p.goto(url);
   const shot = n => out && p.waitForTimeout(100).then(() => p.screenshot({ path: `${out}/${n}.png` }));
   const act = (a, i = '') => p.locator(`main [data-act="${a}"]${i}`).first().click();
